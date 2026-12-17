@@ -57,9 +57,16 @@ createServer(async (req, res) => {
       return json(res, 200, normalizeHistory(entityIds, await ha.history(entityIds, start, end), start, end));
     }
     if (url.pathname === "/v1/actions" && req.method === "POST") {
-      const action = resolveAction(config, JSON.parse(await readBody(req, 16_000)));
+      const actionConfig = config;
+      const action = resolveAction(actionConfig, JSON.parse(await readBody(req, 16_000)));
       await ha.call(action);
-      const entry = config.rooms.flatMap((room) => room.entities).find((item) => item.entityId === action.entityId);
+      const entry = actionConfig.rooms.flatMap((room) => room.entities).find((item) => item.entityId === action.entityId);
+      if (action.expectedState) {
+        const state = await ha.state(action.entityId, 1_000).catch(() => undefined);
+        const entity = normalizeEntity(entry, state?.entity_id === action.entityId ? state : undefined);
+        const outcome = entity.available && entity.state === action.expectedState ? "confirmed" : "accepted";
+        return json(res, 200, { entity, outcome });
+      }
       return json(res, 200, { entity: normalizeEntity(entry, await ha.state(action.entityId)) });
     }
     return json(res, 404, { error: "Not found." });
@@ -68,8 +75,8 @@ createServer(async (req, res) => {
     console.error(error instanceof Error ? error.message : "Unexpected relay error");
     return json(res, status, { error: status === 502 ? "Home Assistant request failed." : error.message });
   }
-}).listen(port, "0.0.0.0", () => {
-  console.log(`HeyHey Relay listening on port ${port}.`);
+}).listen(port, "0.0.0.0", function () {
+  console.log(`HeyHey Relay listening on port ${this.address().port}.`);
 });
 
 function parseHistoryEntities(url, currentConfig) {

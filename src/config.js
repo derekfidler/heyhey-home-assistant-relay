@@ -2,6 +2,12 @@ import { readFile, rename, writeFile } from "node:fs/promises";
 import { parse } from "yaml";
 
 const DOMAINS = new Set(["light", "switch", "input_boolean", "climate", "cover", "scene", "script"]);
+const EXPLICIT_POWER_ENTITIES = new Set(["switch.tv_lights", "switch.dinner_lights", "switch.house_lights"]);
+
+export function hasExplicitPower(entry) {
+  return entry.access === "control" && entry.explicitPower === true && EXPLICIT_POWER_ENTITIES.has(entry.entityId);
+}
+
 const ACCESS = new Set(["read", "control"]);
 
 export function validateConfigText(text) {
@@ -29,8 +35,15 @@ export function validateConfigText(text) {
         throw new Error(`${entityId} cannot be controllable.`);
       }
       if (!ACCESS.has(entity?.access)) throw new Error(`${entityId} access must be read or control.`);
+      if (entity.explicit_power !== undefined && typeof entity.explicit_power !== "boolean") {
+        throw new Error(`${entityId} explicit_power must be true or false.`);
+      }
+      if (entity.explicit_power && (entity.access !== "control" || !EXPLICIT_POWER_ENTITIES.has(entityId))) {
+        throw new Error(`${entityId} does not support explicit power control.`);
+      }
       return {
         entityId,
+        ...(entity.explicit_power ? { explicitPower: true } : {}),
         name: entity.name ? cleanLabel(entity.name, `${entityId} name`) : null,
         access: entity.access,
         history: cleanHistory(entity.history, entityId),

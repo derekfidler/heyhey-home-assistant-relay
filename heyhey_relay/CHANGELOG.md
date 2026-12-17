@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+
+- Add opt-in On and Off commands for the three reviewed household lighting switches.
+- Report accepted commands separately when Home Assistant state has yet to confirm them.
+
 ## 0.3.0
 
 - Allow explicitly reviewed Home Assistant input booleans to use the restricted toggle action.

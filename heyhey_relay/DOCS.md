@@ -33,6 +33,12 @@ rooms:
 
 Supported controllable domains are `light`, `switch`, `climate`, `cover`, `scene`, and `script`. Locks, alarms, garage doors, and all unlisted entities are rejected.
 
+### Household lighting switches
+
+On relay 0.4.0, add `explicit_power: true` to an `access: control` entry for `switch.tv_lights`, `switch.dinner_lights`, or `switch.house_lights`. Only these entries may enable the flag. Enabled entries advertise `turn_on` and `turn_off` and accept those actions without a value. Home Assistant owns the automation behind each switch.
+
+The explicit action response has an `entity` and an `outcome`. `confirmed` means the observed state matches the request. `accepted` means Home Assistant accepted the command and readback is stale or unavailable. Refresh `GET /v1/entities` to observe the new state. Each request sends one service call.
+
 ## Cloudflare Tunnel
 
 Install the separate Cloudflared Home Assistant app and route `ha-relay.derekfidler.com` to:
