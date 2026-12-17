@@ -1,3 +1,5 @@
+import { hasExplicitPower } from "./config.js";
+
 const ACTIONS = {
   light: {
     toggle: { service: "toggle" },
@@ -32,7 +34,16 @@ export function resolveAction(config, input) {
   if (!entry || entry.access !== "control") throw new RelayError(403, "Entity is not controllable.");
 
   const domain = entityId.split(".")[0];
-  const mapping = ACTIONS[domain]?.[action];
+  if (hasExplicitPower(entry)) {
+    if ((action !== "turn_on" && action !== "turn_off") || input.value !== undefined) {
+      throw new RelayError(400, "Action is not supported for this entity.");
+    }
+    return {
+      entityId, domain, service: action, data: { entity_id: entityId },
+      expectedState: action === "turn_on" ? "on" : "off",
+    };
+  }
+  const mapping = (Object.hasOwn(ACTIONS, domain) && Object.hasOwn(ACTIONS[domain], action)) ? ACTIONS[domain][action] : null;
   if (!mapping) throw new RelayError(400, "Action is not supported for this entity.");
 
   const data = { entity_id: entityId };
@@ -49,10 +60,10 @@ export function resolveAction(config, input) {
 }
 
 export function createHomeAssistantClient({ baseUrl, token, fetchImpl = fetch }) {
-  async function request(path, init = {}) {
+  async function request(path, init = {}, { timeoutMs = 8_000, ignoreBody = false } = {}) {
     const response = await fetchImpl(`${baseUrl}${path}`, {
       ...init,
-      signal: AbortSignal.timeout(8_000),
+      signal: AbortSignal.timeout(timeoutMs),
       headers: {
         authorization: `Bearer ${token}`,
         "content-type": "application/json",
@@ -60,11 +71,15 @@ export function createHomeAssistantClient({ baseUrl, token, fetchImpl = fetch })
       },
     });
     if (!response.ok) throw new Error(`Home Assistant returned ${response.status}.`);
+    if (ignoreBody) {
+      await response.body?.cancel().catch(() => {});
+      return;
+    }
     return response.json();
   }
   return {
     states: () => request("/states"),
-    state: (entityId) => request(`/states/${encodeURIComponent(entityId)}`),
+    state: (entityId, timeoutMs) => request(`/states/${encodeURIComponent(entityId)}`, {}, { timeoutMs }),
     history: (entityIds, start, end) => {
       const query = new URLSearchParams({
         filter_entity_id: entityIds.join(","),
@@ -73,8 +88,8 @@ export function createHomeAssistantClient({ baseUrl, token, fetchImpl = fetch })
       query.append("minimal_response", "");
       return request(`/history/period/${encodeURIComponent(start.toISOString())}?${query}`);
     },
-    call: ({ domain, service, data }) =>
-      request(`/services/${domain}/${service}`, { method: "POST", body: JSON.stringify(data) }),
+    call: ({ domain, service, data, expectedState }) =>
+      request(`/services/${domain}/${service}`, { method: "POST", body: JSON.stringify(data) }, { ignoreBody: Boolean(expectedState) }),
   };
 }
 

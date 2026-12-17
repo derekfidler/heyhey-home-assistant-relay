@@ -1,3 +1,5 @@
+import { hasExplicitPower } from "./config.js";
+
 const SAFE_ATTRIBUTES = new Set([
   "brightness",
   "current_temperature",
@@ -38,7 +40,7 @@ export function normalizeEntity(entry, state) {
     state: state?.state ?? "unavailable",
     available: Boolean(state) && !["unavailable", "unknown"].includes(state.state),
     attributes,
-    capabilities: capabilities(domain, entry.access, state?.attributes ?? {}),
+    capabilities: hasExplicitPower(entry) ? ["turn_on", "turn_off"] : capabilities(domain, entry.access, state?.attributes ?? {}),
     history: entry.history,
     lastChanged: state?.last_changed ?? null,
   };
